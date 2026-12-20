@@ -803,6 +803,7 @@ document.addEventListener('click', ev => {
     $('#settings').close(); pump();
   }
   else if (a === 'discardq') {
+    if (S.sending) return toast('Hay una operación enviándose. Espera a que termine antes de descartar.', { err: true });
     if (!confirm('¿Descartar los ' + S.queue.length + ' cambios pendientes? Esta acción no se puede deshacer.')) return;
     S.queue = []; S.queueBlocked = false; S.queueError = ''; S.offline = false;
     LS.del('padel.qblocked'); LS.del('padel.qerr'); saveQueue(); rebuild(); render();
@@ -866,7 +867,7 @@ function openSettings() {
   const link = $('#sheetlink'), url = LS.get('padel.sheet', '');
   link.hidden = !url; if (url) link.href = url;
   $('#retryq').hidden = !(S.queueBlocked && S.queue.length);
-  $('#discardq').hidden = !S.queue.length;
+  $('#discardq').hidden = !S.queue.length || S.sending;
   dlg.showModal();
 }
 async function connect() {
