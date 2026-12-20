@@ -273,6 +273,7 @@ const S = {
   base: LS.get('padel.base2', null),          // última foto del Excel
   data: null,                                  // foto + cambios pendientes de enviar
   queue: LS.get('padel.q2', []),
+  queueBlocked: LS.get('padel.qblocked', false), queueError: LS.get('padel.qerr', ''),
   pumping: false, sending: false, offline: false, ver: 0, lastLoad: 0,
   saving: false,
   draft: { date: todayISO(), pairing: null, res: null },
@@ -635,8 +636,8 @@ function render() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab || (S.tab === 'informe' && b.dataset.tab === 'tabla')));
   const pill = $('#sync'), q = S.queue.length;
   pill.hidden = !q;
-  pill.className = 'pill' + (S.offline ? ' warn' : '');
-  pill.textContent = S.offline ? `Sin conexión · ${q} por enviar` : 'Guardando…';
+  pill.className = 'pill' + (S.offline || S.queueBlocked ? ' warn' : '');
+  pill.textContent = S.queueBlocked ? `Error al guardar · ${q} pendiente(s)` : S.offline ? `Sin conexión · ${q} por enviar` : 'Guardando…';
   const c = $('#conn'), cs = S.conn.state;
   c.className = 'conn ' + cs;
   c.querySelector('span').textContent = { demo: 'Demo', checking: 'Conectando…', ok: 'Conectado', error: 'Sin conexión' }[cs];
@@ -675,7 +676,7 @@ function enqueue(op) {
 }
 let retryT;
 async function pump() {
-  if (S.pumping) return;
+  if (S.pumping || S.queueBlocked) return;
   S.pumping = true;
   try {
     while (S.queue.length) {
@@ -685,10 +686,10 @@ async function pump() {
       catch (e) {
         S.sending = false;
         if (isNetErr(e)) { S.offline = true; render(); clearTimeout(retryT); retryT = setTimeout(pump, 8000); break; }
-        S.queue.shift(); S.ver++; saveQueue();                     // el Excel lo rechazó: se descarta y se vuelve a leer
-        toast(e.message, { err: true });
-        try { S.base = await api().get(true); saveBase(); } catch {}
-        rebuild(); render(); continue;
+        S.queueBlocked = true; S.queueError = e.message || 'Error desconocido';
+        LS.set('padel.qblocked', true); LS.set('padel.qerr', S.queueError);
+        toast('No se ha podido guardar. El cambio se conserva pendiente.', { err: true });
+        render(); break;
       }
       S.sending = false; S.offline = false; S.ver++;
       S.queue.shift();
@@ -699,6 +700,10 @@ async function pump() {
         }
       } else applyOp(S.base, op);
       if (!isDemo()) S.conn = { state: 'ok', msg: '' };
+      if (!S.queue.length) {
+        S.queueBlocked = false; S.queueError = '';
+        LS.del('padel.qblocked'); LS.del('padel.qerr');
+      }
       saveBase(); saveQueue(); rebuild(); render();
     }
   } finally { S.pumping = false; S.sending = false; render(); }
@@ -792,10 +797,26 @@ document.addEventListener('click', ev => {
   else if (a === 'theme-next') setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark');
   else if (a === 'settings') openSettings();
   else if (a === 'connect') connect();
+  else if (a === 'retry') {
+    S.queueBlocked = false; S.queueError = '';
+    LS.del('padel.qblocked'); LS.del('padel.qerr');
+    $('#settings').close(); pump();
+  }
+  else if (a === 'discardq') {
+    if (!confirm('¿Descartar los ' + S.queue.length + ' cambios pendientes? Esta acción no se puede deshacer.')) return;
+    S.queue = []; S.queueBlocked = false; S.queueError = ''; S.offline = false;
+    LS.del('padel.qblocked'); LS.del('padel.qerr'); saveQueue(); rebuild(); render();
+    $('#settings').close(); load({ fresh: true });
+  }
   else if (a === 'hard') hardRefresh();
   else if (a === 'install') installApp();
   else if (a === 'install-x') { LS.set('padel.noinst', 1); updateInstall(); }
-  else if (a === 'demo') { LS.del('padel.api'); LS.del('padel.base2'); S.base = null; S.queue = []; saveQueue(); rebuild(); $('#settings').close(); load(); }
+  else if (a === 'demo') {
+    if (S.queue.length && !confirm('Hay ' + S.queue.length + ' cambios pendientes que aún no se han guardado. ¿Descartarlos y pasar al modo demo?')) return;
+    LS.del('padel.api'); LS.del('padel.base2'); LS.del('padel.qblocked'); LS.del('padel.qerr');
+    S.base = null; S.queue = []; S.queueBlocked = false; S.queueError = ''; saveQueue(); rebuild();
+    $('#settings').close(); load();
+  }
 });
 document.addEventListener('change', ev => {
   const id = ev.target.id;
@@ -839,10 +860,13 @@ function openSettings() {
   $('#apiurl').value = LS.get('padel.api', '') || CFG.API_URL || '';
   const cur = apiUrl(), src = LS.get('padel.api', '') ? 'guardada en este móvil' : 'de config.js';
   $('#setmsg').innerHTML = esc(({ demo: 'Estado: modo demo (sin URL).', checking: 'Estado: conectando…', ok: 'Estado: conectado con tu Excel.', error: 'Estado: error · ' + S.conn.msg }[S.conn.state])) +
-    (cur ? `<br>URL ${src}: …${esc(cur.slice(-22))}` : '') + `<br>Versión de la app: ${VERSION}` + `<br>Pantalla: ventana ${innerWidth}×${innerHeight} · pantalla ${screen.width}×${screen.height} · instalada ${navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'sí' : 'no'} · zona segura arriba ${safeInset('top')} abajo ${safeInset('bottom')}` + (S.queue.length ? `<br>Cambios por enviar: ${S.queue.length}` : '');
+    (cur ? `<br>URL ${src}: …${esc(cur.slice(-22))}` : '') + `<br>Versión de la app: ${VERSION}` + `<br>Pantalla: ventana ${innerWidth}×${innerHeight} · pantalla ${screen.width}×${screen.height} · instalada ${navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'sí' : 'no'} · zona segura arriba ${safeInset('top')} abajo ${safeInset('bottom')}` + (S.queue.length ? `<br>Cambios por enviar: ${S.queue.length}` : '') +
+    (S.queueBlocked ? `<br>Último error de guardado: ${esc(S.queueError)}` : '');
   $('#setmsg').className = 'hint' + (S.conn.state === 'error' ? ' err' : S.conn.state === 'ok' ? ' ok' : '');
   const link = $('#sheetlink'), url = LS.get('padel.sheet', '');
   link.hidden = !url; if (url) link.href = url;
+  $('#retryq').hidden = !(S.queueBlocked && S.queue.length);
+  $('#discardq').hidden = !S.queue.length;
   dlg.showModal();
 }
 async function connect() {
