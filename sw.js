@@ -1,6 +1,8 @@
-const CACHE = 'padelurdas-v19';
-const SHELL = ['./', 'index.html', 'app.css', 'm3.css', 'app.js','pdf.js', 'fotos/adela.jpg', 'fotos/uxue.jpg', 'fotos/txiki.jpg', 'fotos/andrea.jpg', 'config.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'padelurdas-v20';
+const SHELL = ['./', 'index.html', 'app.css?v=q', 'm3.css?v=q', 'app.js?v=q', 'pdf.js?v=q', 'config.js?v=q',
+  'app.css', 'm3.css', 'app.js', 'pdf.js', 'config.js',
+  'fotos/adela.jpg', 'fotos/uxue.jpg', 'fotos/txiki.jpg', 'fotos/andrea.jpg',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

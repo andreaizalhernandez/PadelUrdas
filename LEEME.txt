@@ -1,19 +1,23 @@
-PADELURDAS · cómo ponerla en marcha (10 minutos)
+PADELURDAS · puesta en marcha
 
 A) CONECTAR CON TU EXCEL
 1. Abre tu hoja en Google Sheets (sube el .xlsx a Drive y ábrelo con Hojas de cálculo si aún no lo es).
-2. Extensiones > Apps Script. Borra lo que haya y pega todo el contenido de apps-script/Codigo.gs. Guarda.
+2. Extensiones > Apps Script. Pega el contenido de apps-script/Codigo.gs y guarda.
 3. Implementar > Nueva implementación > tipo «Aplicación web».
    - Ejecutar como: Yo
    - Quién tiene acceso: Cualquier persona
-   Autoriza los permisos y copia la URL que termina en /exec.
+4. Copia la URL que termina en /exec y configúrala en la app.
 
-B) PUBLICAR LA APP (gratis)
-1. Entra en app.netlify.com/drop y arrastra la carpeta «padelurdas» (sin apps-script si quieres).
-2. Te da una dirección web. Ábrela en el móvil.
-3. Pulsa ⚙︎ > pega la URL de /exec > «Conectar con mi Excel».
-   (O pégala en config.js antes de subir la carpeta y así no hay que pegarla en cada móvil.)
+B) PUBLICAR LA APP
+1. Publica la carpeta del frontend en Netlify Drop o en tu hosting estático.
+2. Abre la dirección web en el móvil.
+3. Pulsa Ajustes > pega la URL de /exec > «Conectar con mi Excel».
+   (También puedes configurar la URL en config.js antes de publicar.)
 
 C) INSTALARLA EN EL MÓVIL
 - iPhone: Safari > Compartir > «Añadir a pantalla de inicio».
-- Android: Chrome > menú ⋮ > «Instalar aplicación».
+- Android: Chrome > menú > «Instalar aplicación».
+
+IMPORTANTE SOBRE PRIVACIDAD Y ACCESO
+La app no pide contraseña ni registro. Para que eso sea posible con la publicación anterior, Apps Script queda accesible públicamente y ejecuta las operaciones como propietario. Cualquier persona que obtenga la URL del endpoint puede intentar leer y modificar los datos admitidos. Las validaciones del backend reducen errores y operaciones manipuladas, pero no identifican a la persona que llama.
+No guardes datos sensibles en esta hoja. Para restringir realmente el uso a un grupo sin una contraseña propia de PadelUrdas, habría que usar inicio de sesión externo (por ejemplo Google) o un backend con identidad verificada.
