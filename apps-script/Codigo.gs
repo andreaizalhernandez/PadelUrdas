@@ -12,7 +12,10 @@ function doGet(e) {
 }
 function doPost(e) {
   return responder_(() => {
-    const b = JSON.parse(e.postData.contents);
+    const raw = e && e.postData && e.postData.contents;
+    if (!raw || raw.length > 8192) throw new Error('Solicitud vacía o demasiado grande');
+    const b = JSON.parse(raw);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new Error('Solicitud no válida');
     comprobar_(b.key);
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
@@ -34,7 +37,49 @@ function responder_(fn) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 function comprobar_(k) { if (CLAVE && k !== CLAVE) throw new Error('Clave incorrecta'); }
-function marcadorOk_(x, y) { x = Number(x); y = Number(y); return Math.max(x, y) === 6 && Math.min(x, y) >= 0 && Math.min(x, y) <= 5; }
+// La app conserva el acceso sin inicio de sesión. Una CLAVE vacía NO autentica usuarios:
+// estas comprobaciones protegen la integridad de los datos, no restringen quién llega al endpoint.
+function exigirId_(id) {
+  if (typeof id !== 'string' || !/^[a-z0-9_-]{12,80}$/i.test(id)) throw new Error('Identificador no válido');
+  return id;
+}
+function fechaIso_(s) {
+  if (typeof s !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), day = Number(m[3]);
+  const d = new Date(y, mo - 1, day);
+  return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === day ? d : null;
+}
+function jugadoras_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Ajustes');
+  if (!sh) throw new Error('No existe la hoja Ajustes');
+  const players = sh.getRange('A3:A6').getValues().flat().map(v => String(v || '').trim()).filter(Boolean);
+  if (players.length !== 4 || new Set(players).size !== 4) throw new Error('Ajustes debe contener exactamente cuatro jugadoras distintas');
+  return players;
+}
+function exigirJugadora_(name, players) {
+  if (typeof name !== 'string' || !players.includes(name)) throw new Error('Jugadora no autorizada en la configuración');
+}
+function idGuardado_(id) {
+  const raw = PropertiesService.getScriptProperties().getProperty('op_' + id);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+function guardarId_(id, row) {
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('op_' + id, JSON.stringify({ row: row, at: Date.now() }));
+  const all = props.getProperties();
+  const ids = Object.keys(all).filter(k => k.indexOf('op_') === 0).map(k => {
+    let at = 0; try { at = Number(JSON.parse(all[k]).at) || 0; } catch (e) {}
+    return { key: k, at: at };
+  }).sort((a, b) => a.at - b.at);
+  ids.slice(0, Math.max(0, ids.length - 800)).forEach(x => props.deleteProperty(x.key));
+}
+function marcadorOk_(x, y) {
+  x = Number(x); y = Number(y);
+  return Number.isInteger(x) && Number.isInteger(y) && Math.max(x, y) === 6 && Math.min(x, y) >= 0 && Math.min(x, y) <= 5;
+}
 
 /* ---------- lectura (con caché) ---------- */
 function datos_(fresh) {
@@ -113,38 +158,64 @@ function contadores_(ss) {
       cl.getRange(i + 1, 3).setFormula('=COUNTIF(Faltas!$B:$B,B' + (i + 1) + ')');
   } catch (e) {}
 }
-function buscarFalta_(sh, fid) {
-  const n = sh.getLastRow() - 1; if (n < 1) throw new Error('No existe esa doble falta');
+function filaFalta_(sh, fid) {
+  const n = sh.getLastRow() - 1; if (n < 1) return null;
   const ids = sh.getRange(2, 4, n, 1).getValues();
   for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(fid)) return i + 2;
-  throw new Error('No existe esa doble falta (¿otra persona la ha borrado?)');
+  return null;
 }
-function fechaIso_(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function buscarFalta_(sh, fid) {
+  const row = filaFalta_(sh, fid);
+  if (!row) throw new Error('No existe esa doble falta (¿otra persona la ha borrado?)');
+  return row;
+}
 
 function falta_nueva_(b) {
+  exigirId_(b.fid);
+  exigirJugadora_(b.name, jugadoras_());
+  const d = fechaIso_(b.date);
+  if (!d) throw new Error('Fecha no válida');
   const sh = faltas_();
-  const d = fechaIso_(b.date) || new Date();
-  sh.appendRow([d, b.name, '', b.fid || Utilities.getUuid()]);
+  if (filaFalta_(sh, b.fid)) return { ok: true, duplicate: true };
+  sh.appendRow([d, b.name, '', b.fid]);
   return { ok: true };
 }
-function falta_borrar_(b) { const sh = faltas_(); sh.deleteRow(buscarFalta_(sh, b.fid)); return { ok: true }; }
+function falta_borrar_(b) {
+  exigirId_(b.fid);
+  const sh = faltas_();
+  sh.deleteRow(buscarFalta_(sh, b.fid));
+  return { ok: true };
+}
 function falta_pago_(b) {
+  exigirId_(b.fid);
   const sh = faltas_(), row = buscarFalta_(sh, b.fid), c = sh.getRange(row, 3);
-  const d = fechaIso_(b.paid);
-  if (b.paid && d) c.setValue(d); else c.clearContent();
+  const d = b.paid ? fechaIso_(b.paid) : null;
+  if (b.paid && !d) throw new Error('Fecha de pago no válida');
+  if (d) c.setValue(d); else c.clearContent();
   return { ok: true };
 }
 
 /* ---------- partidos ---------- */
 function anadir_(b) {
-  const pa = SpreadsheetApp.getActive().getSheetByName('Partidos');
-  const four = [].concat(b.a, b.b), sa = Number(b.sa), sb = Number(b.sb);
-  if (four.length !== 4 || new Set(four).size !== 4) throw new Error('Jugadoras no válidas');
+  exigirId_(b.id);
+  if (!Array.isArray(b.a) || !Array.isArray(b.b) || b.a.length !== 2 || b.b.length !== 2) throw new Error('Las parejas no son válidas');
+  const four = b.a.concat(b.b), players = jugadoras_(), sa = Number(b.sa), sb = Number(b.sb);
+  if (new Set(four).size !== 4) throw new Error('Debe haber cuatro jugadoras distintas');
+  four.forEach(name => exigirJugadora_(name, players));
   if (!marcadorOk_(sa, sb)) throw new Error('Marcador no válido');
   const d = fechaIso_(b.date); if (!d) throw new Error('Fecha no válida');
 
-  const cache = CacheService.getScriptCache();               // evita duplicados si el móvil reintenta
-  if (b.id) { if (cache.get('id_' + b.id)) return { row: null }; }
+  const pa = SpreadsheetApp.getActive().getSheetByName('Partidos');
+  const previous = idGuardado_(b.id);
+  if (previous && Number.isInteger(Number(previous.row))) {
+    const oldRow = Number(previous.row);
+    if (oldRow >= PRIMERA && oldRow <= ULTIMA) {
+      const old = pa.getRange(oldRow, 2, 1, 6).getValues()[0];
+      const oldSig = old.join('|');
+      const expected = [b.a[0], b.a[1], b.b[0], b.b[1], sa, sb].join('|');
+      if (oldSig === expected) return { row: oldRow, duplicate: true };
+    }
+  }
 
   const col = pa.getRange(PRIMERA, 2, ULTIMA - PRIMERA + 1, 6).getValues();   // B:G
   let ultima = PRIMERA - 1;
@@ -158,15 +229,16 @@ function anadir_(b) {
   pa.getRange(row, 6, 1, 2).setValues([[sa, sb]]);
   if (!fx[3]) pa.getRange(ULTIMA, 8, 1, 6).copyTo(pa.getRange(row, 8, 1, 6));   // fila sin fórmulas: copiar
 
-  if (b.id) cache.put('id_' + b.id, '1', 21600);
+  guardarId_(b.id, row);
   return { row: row };
 }
 
 function borrar_(b) {
   const pa = SpreadsheetApp.getActive().getSheetByName('Partidos'), row = Number(b.row);
-  if (!(row >= PRIMERA && row <= ULTIMA)) throw new Error('Fila no válida');
-  const r = pa.getRange(row, 1, 2, 7).getValues(), x = r[0], sig = [x[1], x[2], x[3], x[4], x[5], x[6]].join('|');
-  if (b.sig && sig !== b.sig) throw new Error('Esa fila ha cambiado en el Excel. Actualiza y vuelve a intentarlo.');
+  if (!Number.isInteger(row) || row < PRIMERA || row > ULTIMA) throw new Error('Fila no válida');
+  if (typeof b.sig !== 'string' || !b.sig || b.sig.length > 300) throw new Error('Falta la firma de seguridad del partido');
+  const r = pa.getRange(row, 1, 2, 7).getValues(), x = r[0], actual = [x[1], x[2], x[3], x[4], x[5], x[6]].join('|');
+  if (actual !== b.sig) throw new Error('Ese partido ha cambiado en el Excel. Actualiza y vuelve a intentarlo.');
   if (x[0] !== '' && r[1][0] === '' && r[1][1] !== '') pa.getRange(row + 1, 1).setValue(x[0]);   // la fecha pasa a la siguiente fila
   const fe = pa.getRange(row, 5).getFormula();
   pa.getRange(row, 1, 1, 4).clearContent();
