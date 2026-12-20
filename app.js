@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const CFG = window.PADELURDAS_CONFIG || {};
-const VERSION = '16-nov-a';
+const VERSION = '20-dic-m3';
 
 /* altura real de la pantalla (iOS/Android): evita huecos bajo la barra */
 function fitApp() {
@@ -821,7 +821,7 @@ const resolvedTheme = () => { const t = themePref(); return t === 'auto' ? (matc
 function applyTheme() {
   const t = themePref(), r = resolvedTheme();
   if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = r === 'dark' ? '#07140f' : '#15492c';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = r === 'dark' ? '#12140e' : '#f9faef';
   const b = $('#themebtn'); if (b) b.innerHTML = r === 'dark' ? SUN : MOON;
   document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x.dataset.t === t));
 }
@@ -890,3 +890,17 @@ setInterval(() => { if (!document.hidden && !S.queue.length && Date.now() - S.la
 updateInstall();
 render(); load().then(() => pump());
 })();
+
+
+/* ---------- Material 3: onda (ripple) al tocar ---------- */
+document.addEventListener('pointerdown', e => {
+  const t = e.target.closest('.btn,.chip,.icon-btn,.step,.pay,.seg button,.tabs button,.rep-link,.sc,.mug,.inst-btn,.pair-card');
+  if (!t || t.disabled) return;
+  const host = t.matches('.tabs button') ? t.querySelector('i') : t;
+  if (!host) return;
+  const r = host.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2;
+  const x = t.matches('.tabs button') ? r.width / 2 : e.clientX - r.left, y = t.matches('.tabs button') ? r.height / 2 : e.clientY - r.top;
+  const d = document.createElement('span'); d.className = 'ripple';
+  d.style.cssText = `width:${s}px;height:${s}px;left:${x - s / 2}px;top:${y - s / 2}px`;
+  host.appendChild(d); setTimeout(() => d.remove(), 600);
+}, { passive: true });

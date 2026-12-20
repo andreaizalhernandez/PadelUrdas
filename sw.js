@@ -1,5 +1,5 @@
-const CACHE = 'padelurdas-v18';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js','pdf.js', 'fotos/adela.jpg', 'fotos/uxue.jpg', 'fotos/txiki.jpg', 'fotos/andrea.jpg', 'config.js', 'manifest.webmanifest',
+const CACHE = 'padelurdas-v19';
+const SHELL = ['./', 'index.html', 'app.css', 'm3.css', 'app.js','pdf.js', 'fotos/adela.jpg', 'fotos/uxue.jpg', 'fotos/txiki.jpg', 'fotos/andrea.jpg', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
