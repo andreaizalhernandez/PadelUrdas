@@ -1,5 +1,5 @@
-const CACHE = 'padelurdas-v20';
-const SHELL = ['./', 'index.html', 'app.css?v=q', 'm3.css?v=q', 'app.js?v=q', 'pdf.js?v=q', 'config.js?v=q',
+const CACHE = 'padelurdas-v21';
+const SHELL = ['./', 'index.html', 'app.css?v=r', 'm3.css?v=r', 'app.js?v=r', 'pdf.js?v=r', 'config.js?v=r',
   'app.css', 'm3.css', 'app.js', 'pdf.js', 'config.js',
   'fotos/adela.jpg', 'fotos/uxue.jpg', 'fotos/txiki.jpg', 'fotos/andrea.jpg',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];

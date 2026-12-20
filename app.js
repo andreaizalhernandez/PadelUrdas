@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const CFG = window.PADELURDAS_CONFIG || {};
-const VERSION = '20-dic-m3';
+const VERSION = '20-dic-m3b';
 
 /* altura real de la pantalla (iOS/Android): evita huecos bajo la barra */
 function fitApp() {
@@ -252,7 +252,7 @@ function shameHtml(d) {
     const last = f.count === L[L.length - 1].count && f.count < max;
     const [ico, ttl, quip] = last ? SHAME[3] : SHAME[Math.min(pos, 2)];
     const beers = Array.from({ length: Math.min(f.count, 12) }, (_, k) => `<span class="${k < f.paid ? 'bp' : 'bd'}">${I(MUG, 16)}</span>`).join('');
-    return `<li class="${pos === 0 && f.count === max ? 'king' : ''}" style="--i:${i}">
+    return `<li class="p${idx(f.name)} ${pos === 0 && f.count === max ? 'king' : ''}" style="--c:var(--c${idx(f.name)});--i:${i}">
       <span class="sh-ico">${ico}</span>${av(f.name)}
       <div class="sh-t"><b>${esc(f.name)}</b><small>${ttl} · ${quip}</small><div class="sh-beers">${beers}${f.count > 12 ? `<em>+${f.count - 12}</em>` : ''}</div></div>
       <div class="sh-n"><b>${f.count}</b><small>${f.count === 1 ? 'doble falta' : 'dobles faltas'}</small><small class="pg">${f.paid} 🍺 pagadas</small></div></li>`;
@@ -388,7 +388,7 @@ function viewTabla() {
     <h1>Clasificación</h1>
     ${valid.length && st.length >= 3 ? podium(st) : ''}
     <ol class="rank">${st.map((r, i) => `
-      <li style="--c:var(--c${idx(r.name)});--i:${i}">
+      <li class="p${idx(r.name)}" style="--c:var(--c${idx(r.name)});--i:${i}">
         <span class="pos">${r.pos}</span>${av(r.name)}
         <div><span class="nm">${esc(r.name)}</span>
           <span class="st">${r.wins} G · ${r.losses} P · juegos ${r.setsFor}–${r.setsAgainst}</span></div>
@@ -431,7 +431,7 @@ function viewVerguenza() {
     <h3>Apuntar y pagar</h3>
     <p class="sub tip">Toca una jarra para marcarla como pagada o volver a dejarla pendiente.</p>
     <div class="faults">${d.faults.map(f => `
-      <div class="fault">
+      <div class="fault p${idx(f.name)}" style="--c:var(--c${idx(f.name)})">
         <div class="f-top">${av(f.name)}
           <span class="nm">${esc(f.name)}<small class="${f.pending ? 'due' : ''}">${f.pending ? `debe ${f.pending} cerveza${f.pending > 1 ? 's' : ''}` : 'al día'} · ${f.paid} pagada${f.paid === 1 ? '' : 's'}</small></span>
           <div class="stepper">
@@ -460,12 +460,18 @@ function viewHistorial() {
   if (!ms.length) return `<h1>Sets</h1>${chips}<div class="empty">No hay sets${f ? ' de ' + esc(f) : ' todavía'}.<br>Apunta uno en la pestaña «Apuntar».</div>`;
   let out = `<h1>Sets</h1>${chips}`, day = null;
   for (const m of ms) {
-    if (m.date !== day) { day = m.date; out += `<div class="day">${esc(m.date ? fmtDate(m.date) : 'Sin fecha')}</div>`; }
+    if (m.date !== day) {
+      day = m.date;
+      const same = ms.filter(x => x.date === day), tbs = same.filter(x => x.valid !== false && Math.min(x.sa, x.sb) === 5).length;
+      const [yy, mm, dd] = day ? parts(day) : [0, 0, 0], dt = day ? new Date(yy, mm - 1, dd) : null;
+      out += `<div class="day"><span class="dbadge"><b>${dt ? dt.getDate() : '–'}</b><i>${dt ? dt.toLocaleDateString('es-ES', { month: 'short' }).replace('.', '') : ''}</i></span>
+        <span class="dtxt">${esc(dt ? dt.toLocaleDateString('es-ES', { weekday: 'long' }) : 'Sin fecha')}<small>${same.length} set${same.length > 1 ? 's' : ''}${tbs ? ` · ${tbs} tie-break${tbs > 1 ? 's' : ''}` : ''}</small></span></div>`;
+    }
     const aw = m.sa > m.sb, ok = m.valid !== false, tbm = ok && Math.min(m.sa, m.sb) === 5;
     const mine = f && (m.a.includes(f) ? aw : !aw);
     out += `<div class="match ${ok ? '' : 'bad'} ${f ? (mine ? 'won' : 'lost') : ''}">
       <div class="side ${ok && aw ? 'win' : ''}">${avs(m.a)}<span>${esc(m.a.join(' · '))}</span></div>
-      <div class="score"><span class="${ok && aw ? 'w' : ''}">${m.sa ?? ''}</span><em>–</em><span class="${ok && !aw ? 'w' : ''}">${m.sb ?? ''}</span>${tbm ? '<small>tie-break</small>' : ''}</div>
+      <div class="score"><span class="s ${ok ? (aw ? 'w' : tbm ? 'tb' : 'l') : ''}">${m.sa ?? ''}</span><em>–</em><span class="s ${ok ? (!aw ? 'w' : tbm ? 'tb' : 'l') : ''}">${m.sb ?? ''}</span>${tbm ? '<small>tie-break</small>' : ''}</div>
       <div class="side r ${ok && !aw ? 'win' : ''}">${avs(m.b)}<span>${esc(m.b.join(' · '))}</span></div>
       <button class="del" data-act="del" data-row="${m.row}" aria-label="Borrar set">${ICON.trash}</button>
       ${ok ? '' : `<div class="ctl">⚠ ${esc(m.control || 'Revisa este set en el Excel')}</div>`}
