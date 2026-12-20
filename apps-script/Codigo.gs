@@ -182,8 +182,10 @@ function falta_nueva_(b) {
 }
 function falta_borrar_(b) {
   exigirId_(b.fid);
-  const sh = faltas_();
-  sh.deleteRow(buscarFalta_(sh, b.fid));
+  const sh = faltas_(), row = filaFalta_(sh, b.fid);
+  // Si el primer intento se guardó pero se perdió la respuesta, el reintento es inocuo.
+  if (!row) return { ok: true, duplicate: true };
+  sh.deleteRow(row);
   return { ok: true };
 }
 function falta_pago_(b) {
@@ -238,7 +240,11 @@ function borrar_(b) {
   if (!Number.isInteger(row) || row < PRIMERA || row > ULTIMA) throw new Error('Fila no válida');
   if (typeof b.sig !== 'string' || !b.sig || b.sig.length > 300) throw new Error('Falta la firma de seguridad del partido');
   const r = pa.getRange(row, 1, 2, 7).getValues(), x = r[0], actual = [x[1], x[2], x[3], x[4], x[5], x[6]].join('|');
-  if (actual !== b.sig) throw new Error('Ese partido ha cambiado en el Excel. Actualiza y vuelve a intentarlo.');
+  if (actual !== b.sig) {
+    const alreadyCleared = [x[1], x[2], x[3], x[5], x[6]].every(v => v === '');
+    if (alreadyCleared) return { ok: true, duplicate: true };
+    throw new Error('Ese partido ha cambiado en el Excel. Actualiza y vuelve a intentarlo.');
+  }
   if (x[0] !== '' && r[1][0] === '' && r[1][1] !== '') pa.getRange(row + 1, 1).setValue(x[0]);   // la fecha pasa a la siguiente fila
   const fe = pa.getRange(row, 5).getFormula();
   pa.getRange(row, 1, 1, 4).clearContent();
